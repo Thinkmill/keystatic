@@ -75,6 +75,16 @@ By default, Keystatic will store entries at the root of your project, in a direc
 
 You can learn more about the `path` option on the [Content organisation page](/docs/content-organisation).
 
+### Default sort
+
+`defaultSort` — sets the column and direction the collection list is sorted by when it first loads.
+
+```ts
+defaultSort: { column: 'publishedOn', direction: 'descending' }
+```
+
+The `column` must be included in the `columns` option. If it isn't, the list falls back to sorting by the slug in ascending order.
+
 ### Parse slug for sort 
 
 `parseSlugForSort` — a function to transform the `slug` of each entry into a value to be used for sorting the collection list view.
