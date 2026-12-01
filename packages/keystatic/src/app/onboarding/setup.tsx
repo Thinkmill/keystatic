@@ -7,10 +7,14 @@ import { TextField } from '@keystar/ui/text-field';
 import { Heading, Text } from '@keystar/ui/typography';
 import { GitHubConfig } from '../..';
 import { parseRepoConfig } from '../repo-config';
+import { parseDeployedAppURL } from './parse-deployed-app-url';
 
 export function KeystaticSetup(props: { config: GitHubConfig }) {
   const [deployedURL, setDeployedURL] = useState('');
   const [organization, setOrganization] = useState('');
+  const deployedAppURL = parseDeployedAppURL(deployedURL);
+  const isDeployedURLInvalid =
+    deployedURL.trim() !== '' && deployedAppURL === null;
   return (
     <Flex alignItems="center" justifyContent="center" margin="xxlarge">
       <Flex
@@ -27,6 +31,11 @@ export function KeystaticSetup(props: { config: GitHubConfig }) {
           organization ? `/organizations/${organization}` : ''
         }/settings/apps/new`}
         method="post"
+        onSubmit={event => {
+          if (isDeployedURLInvalid) {
+            event.preventDefault();
+          }
+        }}
       >
         <Flex justifyContent="center">
           <Heading>Keystatic Setup</Heading>
@@ -56,6 +65,11 @@ export function KeystaticSetup(props: { config: GitHubConfig }) {
           description="This should the root of your domain. If you're not sure where Keystatic will be deployed, leave this blank and you can update the GitHub app later."
           value={deployedURL}
           onChange={setDeployedURL}
+          errorMessage={
+            isDeployedURLInvalid
+              ? 'Enter a valid URL, for example https://example.com.'
+              : undefined
+          }
         />
         <TextField
           label="GitHub organization (if any)"
@@ -71,24 +85,25 @@ export function KeystaticSetup(props: { config: GitHubConfig }) {
         <input
           type="text"
           name="manifest"
+          readOnly
           className={css({ display: 'none' })}
           value={JSON.stringify({
             name: `${
               parseRepoConfig(props.config.storage.repo).owner
             } Keystatic`,
-            url: deployedURL
-              ? new URL('/keystatic', deployedURL).toString()
+            url: deployedAppURL
+              ? new URL('/keystatic', deployedAppURL).toString()
               : `${window.location.origin}/keystatic`,
             public: true,
             redirect_url: `${window.location.origin}/api/keystatic/github/created-app`,
             callback_urls: [
               `${window.location.origin}/api/keystatic/github/oauth/callback`,
               `http://127.0.0.1/api/keystatic/github/oauth/callback`,
-              ...(deployedURL
+              ...(deployedAppURL
                 ? [
                     new URL(
                       '/api/keystatic/github/oauth/callback',
-                      deployedURL
+                      deployedAppURL
                     ).toString(),
                   ]
                 : []),
@@ -101,7 +116,11 @@ export function KeystaticSetup(props: { config: GitHubConfig }) {
             },
           })}
         />
-        <Button prominence="high" type="submit">
+        <Button
+          prominence="high"
+          type="submit"
+          isDisabled={isDeployedURLInvalid}
+        >
           Create GitHub App
         </Button>
       </Flex>
