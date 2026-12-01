@@ -27,6 +27,10 @@ export type Collection<
   format?: Format;
   previewUrl?: string;
   columns?: string[];
+  defaultSort?: {
+    column: string;
+    direction: 'ascending' | 'descending';
+  };
   template?: string;
   parseSlugForSort?: (slug: string) => string | number;
   slugField: SlugField;
@@ -192,6 +196,20 @@ export function collection<
         ? K & string
         : never;
     }[keyof Schema][];
+    defaultSort?: {
+      column: {
+        [K in keyof Schema]: Schema[K] extends
+          | FormField<
+              any,
+              any,
+              string | number | boolean | Date | null | undefined
+            >
+          | SlugFormField<any, any, any, string>
+          ? K & string
+          : never;
+      }[keyof Schema];
+      direction: 'ascending' | 'descending';
+    };
   }
 ): Collection<Schema, SlugField & string> {
   return collection;
