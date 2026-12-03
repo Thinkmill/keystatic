@@ -2,6 +2,7 @@ import { OperationData, OperationVariables, FragmentData } from '@ts-gql/tag';
 import { gql } from '@ts-gql/tag/no-transform';
 import { useRouter } from '../router';
 import { Config, LocalConfig } from '../../config';
+import { getHashAlgorithm, HashAlgorithm } from '../../hash/algorithm';
 import {
   useMemo,
   useEffect,
@@ -57,7 +58,9 @@ export function fetchLocalTree(sha: string) {
   }
   const promise = fetch('/api/keystatic/tree', { headers: { 'no-cors': '1' } })
     .then(x => x.json())
-    .then(async (entries: TreeEntry[]) => hydrateTreeCacheWithEntries(entries));
+    .then((entries: TreeEntry[]) =>
+      hydrateTreeCacheWithEntries(entries, 'sha256')
+    );
   treeCache.set(sha, promise);
   return promise;
 }
@@ -653,37 +656,36 @@ export const GitHubAppShellQuery = gql`
 
 export type AppShellData = OperationData<typeof GitHubAppShellQuery>;
 
-const treeCache = new LRU<
-  string,
-  MaybePromise<{
-    entries: Map<Filepath, TreeEntry>;
-    tree: Map<string, TreeNode>;
-  }>
->({
+const treeCache = new LRU<string, MaybePromise<TreeData>>({
   max: 40,
 });
 
-export async function hydrateTreeCacheWithEntries(entries: TreeEntry[]) {
+export async function hydrateTreeCacheWithEntries(
+  entries: TreeEntry[],
+  algorithm: HashAlgorithm
+) {
+  const tree = treeEntriesToTreeNodes(entries);
+  const sha = await treeSha(tree, algorithm);
   const data = {
     entries: new Map(entries.map(entry => [entry.path, entry])),
-    tree: treeEntriesToTreeNodes(entries),
+    tree,
+    sha,
   };
-  const sha = await treeSha(data.tree);
   treeCache.set(sha, data);
   return data;
 }
 
-export function fetchGitHubTreeData(sha: string, config: Config) {
-  const cached = treeCache.get(sha);
+export function fetchGitHubTreeData(oid: string, config: Config) {
+  const cached = treeCache.get(oid);
   if (cached) return cached;
-  const cachedFromPersisted = getTreeFromPersistedCache(sha);
+  const cachedFromPersisted = getTreeFromPersistedCache(oid);
   if (cachedFromPersisted && !(cachedFromPersisted instanceof Promise)) {
     const entries = treeToEntries(cachedFromPersisted.children!);
     const result = {
       entries: new Map(entries.map(entry => [entry.path, entry])),
       tree: cachedFromPersisted.children!,
     };
-    treeCache.set(sha, result);
+    treeCache.set(oid, result);
     return result;
   }
   const promise = (async () => {
@@ -694,7 +696,7 @@ export function fetchGitHubTreeData(sha: string, config: Config) {
         entries: new Map(entries.map(entry => [entry.path, entry])),
         tree: cached.children!,
       };
-      treeCache.set(sha, result);
+      treeCache.set(oid, result);
       return result;
     }
     const auth = await getAuth(config);
@@ -704,8 +706,8 @@ export function fetchGitHubTreeData(sha: string, config: Config) {
         config.storage.kind === 'github'
           ? `https://api.github.com/repos/${serializeRepoConfig(
               config.storage.repo
-            )}/git/trees/${sha}?recursive=1`
-          : `${KEYSTATIC_CLOUD_API_URL}/v1/github/trees/${sha}`,
+            )}/git/trees/${oid}?recursive=1`
+          : `${KEYSTATIC_CLOUD_API_URL}/v1/github/trees/${oid}`,
         {
           headers: {
             Authorization: `Bearer ${auth.accessToken}`,
@@ -713,11 +715,14 @@ export function fetchGitHubTreeData(sha: string, config: Config) {
           },
         }
       ).then(x => x.json());
-    const treeEntries = tree.map(({ url, size, ...rest }) => rest as TreeEntry);
-    await setTreeToPersistedCache(sha, treeEntriesToTreeNodes(treeEntries));
-    return hydrateTreeCacheWithEntries(treeEntries);
+    const data = await hydrateTreeCacheWithEntries(
+      tree.map(({ url, size, ...entry }) => entry),
+      getHashAlgorithm(oid)
+    );
+    await setTreeToPersistedCache(oid, data.tree);
+    return data;
   })();
-  treeCache.set(sha, promise);
+  treeCache.set(oid, promise);
   return promise;
 }
 

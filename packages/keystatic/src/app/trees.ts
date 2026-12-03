@@ -1,5 +1,6 @@
 import { assert } from 'emery';
-import { sha1 } from '#sha1';
+import { hash } from '#hash';
+import { HashAlgorithm } from '../hash/algorithm';
 
 type Changes = {
   additions: {
@@ -11,18 +12,21 @@ type Changes = {
 
 const textEncoder = new TextEncoder();
 
-const blobShaCache = new WeakMap<Uint8Array, string | Promise<string>>();
+const blobShaCaches = {
+  sha1: new WeakMap<Uint8Array, Promise<string>>(),
+  sha256: new WeakMap<Uint8Array, Promise<string>>(),
+};
 
-export async function blobSha(contents: Uint8Array) {
+export function blobSha(contents: Uint8Array, algorithm: HashAlgorithm) {
+  const blobShaCache = blobShaCaches[algorithm];
   const cached = blobShaCache.get(contents);
   if (cached !== undefined) return cached;
   const blobPrefix = textEncoder.encode('blob ' + contents.length + '\0');
   const array = new Uint8Array(blobPrefix.byteLength + contents.byteLength);
   array.set(blobPrefix, 0);
   array.set(contents, blobPrefix.byteLength);
-  const digestPromise = sha1(array);
+  const digestPromise = hash(algorithm, array);
   blobShaCache.set(contents, digestPromise);
-  digestPromise.then(digest => blobShaCache.set(contents, digest));
   return digestPromise;
 }
 
@@ -95,7 +99,10 @@ const nullchar = new Uint8Array([0]);
 const tree = textEncoder.encode('tree ');
 
 // based on https://github.com/isomorphic-git/isomorphic-git/blob/c09dfa20ffe0ab9e6602e0fa172d72ba8994e443/src/models/GitTree.js#L108-L122
-export function treeSha(children: Map<string, TreeNode>) {
+export function treeSha(
+  children: Map<string, TreeNode>,
+  algorithm: HashAlgorithm
+) {
   const entries = [...children].map(([name, node]) => ({
     name,
     sha: node.entry.sha,
@@ -112,7 +119,8 @@ export function treeSha(children: Map<string, TreeNode>) {
     const sha = hexToBytes(entry.sha);
     return [mode, space, name, nullchar, sha];
   });
-  return sha1(
+  return hash(
+    algorithm,
     concatBytes([
       tree,
       textEncoder.encode(
@@ -146,9 +154,10 @@ function hexToBytes(str: string) {
 
 async function createTreeNodeEntry(
   path: string,
-  children: Map<string, TreeNode>
+  children: Map<string, TreeNode>,
+  algorithm: HashAlgorithm
 ): Promise<TreeEntry> {
-  const sha = await treeSha(children);
+  const sha = await treeSha(children, algorithm);
   return {
     path,
     mode: '040000',
@@ -159,21 +168,25 @@ async function createTreeNodeEntry(
 
 async function createBlobNodeEntry(
   path: string,
-  contents: Uint8Array | { byteLength: number; sha: string }
+  contents: Uint8Array | { byteLength: number; sha: string },
+  algorithm: HashAlgorithm
 ): Promise<TreeEntry> {
-  const sha = 'sha' in contents ? contents.sha : await blobSha(contents);
+  const sha =
+    'sha' in contents ? contents.sha : await blobSha(contents, algorithm);
   return { path, mode: '100644', type: 'blob', sha };
 }
 
 export async function updateTreeWithChanges(
   tree: Map<string, TreeNode>,
-  changes: Changes
+  changes: Changes,
+  algorithm: HashAlgorithm
 ): Promise<{ entries: TreeEntry[]; sha: string }> {
   const newTree =
-    (await updateTree(tree, toTreeChanges(changes), [])) ?? new Map();
+    (await updateTree(tree, toTreeChanges(changes), [], algorithm)) ??
+    new Map();
   return {
     entries: treeToEntries(newTree),
-    sha: await treeSha(newTree ?? new Map()),
+    sha: await treeSha(newTree, algorithm),
   };
 }
 
@@ -186,19 +199,20 @@ export function treeToEntries(tree: Map<string, TreeNode>): TreeEntry[] {
 async function updateTree(
   tree: Map<string, TreeNode>,
   changedTree: TreeChanges,
-  path: string[]
+  path: string[],
+  algorithm: HashAlgorithm
 ): Promise<Map<string, TreeNode> | undefined> {
   const newTree = new Map(tree);
   for (const [key, value] of changedTree) {
     if (value === 'delete') {
       newTree.delete(key);
-    }
-    if (value instanceof Map) {
+    } else if (value instanceof Map) {
       const existingChildren = newTree.get(key)?.children ?? new Map();
       const children = await updateTree(
         existingChildren,
         value,
-        path.concat(key)
+        path.concat(key),
+        algorithm
       );
       if (children === undefined) {
         newTree.delete(key);
@@ -206,17 +220,15 @@ async function updateTree(
       }
       const entry = await createTreeNodeEntry(
         path.concat(key).join('/'),
-        children
+        children,
+        algorithm
       );
       newTree.set(key, { entry, children });
-    }
-    if (
-      value instanceof Uint8Array ||
-      (typeof value === 'object' && 'sha' in value)
-    ) {
+    } else {
       const entry = await createBlobNodeEntry(
         path.concat(key).join('/'),
-        value
+        value,
+        algorithm
       );
       newTree.set(key, { entry });
     }

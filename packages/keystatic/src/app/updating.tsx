@@ -16,12 +16,8 @@ import {
 } from './shell/data';
 import { hydrateBlobCache } from './useItemData';
 import { FormatInfo, getEntryDataFilepath, getPathPrefix } from './path-utils';
-import {
-  getTreeNodeAtPath,
-  TreeEntry,
-  treeSha,
-  updateTreeWithChanges,
-} from './trees';
+import { getTreeNodeAtPath, TreeEntry, updateTreeWithChanges } from './trees';
+import { getHashAlgorithm } from '../hash/algorithm';
 import { Config } from '..';
 import { getDirectoriesForTreeKey, getTreeKey } from './tree-key';
 import { AppSlugContext } from './onboarding/install-app';
@@ -154,6 +150,11 @@ export function useUpsertItem(args: {
         }
         setState({ kind: 'loading' });
 
+        const headOid = override?.sha ?? baseCommit;
+        const algorithm =
+          args.config.storage.kind === 'local'
+            ? 'sha256'
+            : getHashAlgorithm(headOid);
         const pathPrefix = getPathPrefix(args.config.storage) ?? '';
         let additions = serializeEntryToFiles({
           basePath: args.basePath,
@@ -172,7 +173,7 @@ export function useUpsertItem(args: {
               async addition =>
                 [
                   addition.path,
-                  await hydrateBlobCache(addition.contents),
+                  await hydrateBlobCache(addition.contents, algorithm),
                 ] as const
             )
           )
@@ -194,11 +195,12 @@ export function useUpsertItem(args: {
         const deletions: { path: string }[] = [...filesToDelete].map(path => ({
           path,
         }));
-        const updatedTree = await updateTreeWithChanges(unscopedTree, {
-          additions,
-          deletions: [...filesToDelete],
-        });
-        await hydrateTreeCacheWithEntries(updatedTree.entries);
+        const updatedTree = await updateTreeWithChanges(
+          unscopedTree,
+          { additions, deletions: [...filesToDelete] },
+          algorithm
+        );
+        await hydrateTreeCacheWithEntries(updatedTree.entries, algorithm);
         if (
           args.config.storage.kind === 'github' ||
           args.config.storage.kind === 'cloud'
@@ -225,7 +227,7 @@ export function useUpsertItem(args: {
                 },
               },
             });
-          let result = await runMutation(override?.sha ?? baseCommit);
+          let result = await runMutation(headOid);
           const gqlError = result.error?.graphQLErrors[0]?.originalError;
           if (
             gqlError &&
@@ -251,15 +253,13 @@ export function useUpsertItem(args: {
                   ref: `refs/heads/${currentBranch}`,
                 })
                 .toPromise();
-              if (!refData.data?.repository?.ref?.target) {
+              const head = refData.data?.repository?.ref?.target;
+              if (head?.__typename !== 'Commit') {
                 throw new Error('Branch not found');
               }
 
               const tree = scopeEntriesWithPathPrefix(
-                await fetchGitHubTreeData(
-                  refData.data.repository.ref.target.oid,
-                  args.config
-                ),
+                await fetchGitHubTreeData(head.tree.oid, args.config),
                 args.config
               );
               const directoriesForTreeKey = getDirectoriesForTreeKey(
@@ -277,9 +277,7 @@ export function useUpsertItem(args: {
                 args.currentLocalTreeKey ??
                 getTreeKey(directoriesForTreeKey, new Map());
               if (treeKey === expectedTreeKey) {
-                result = await runMutation(
-                  refData.data.repository.ref.target.oid
-                );
+                result = await runMutation(head.oid);
               } else {
                 setState({
                   kind: 'needs-new-branch',
@@ -332,8 +330,8 @@ export function useUpsertItem(args: {
             throw new Error(await res.text());
           }
           const newTree: TreeEntry[] = await res.json();
-          const { tree } = await hydrateTreeCacheWithEntries(newTree);
-          setTreeSha(await treeSha(tree));
+          const { sha } = await hydrateTreeCacheWithEntries(newTree, algorithm);
+          setTreeSha(sha);
           setState({ kind: 'updated' });
           return true;
         }
@@ -413,11 +411,16 @@ export function useDeleteItem(args: {
         const deletions = args.initialFiles.map(
           x => (getPathPrefix(args.storage) ?? '') + x
         );
-        const updatedTree = await updateTreeWithChanges(unscopedTree, {
-          additions: [],
-          deletions,
-        });
-        await hydrateTreeCacheWithEntries(updatedTree.entries);
+        const algorithm =
+          args.storage.kind === 'local'
+            ? 'sha256'
+            : getHashAlgorithm(baseCommit);
+        const updatedTree = await updateTreeWithChanges(
+          unscopedTree,
+          { additions: [], deletions },
+          algorithm
+        );
+        await hydrateTreeCacheWithEntries(updatedTree.entries, algorithm);
         if (args.storage.kind === 'github' || args.storage.kind === 'cloud') {
           if (!repoInfo) {
             throw new Error('Repo info not loaded');
@@ -468,8 +471,8 @@ export function useDeleteItem(args: {
             throw new Error(await res.text());
           }
           const newTree: TreeEntry[] = await res.json();
-          const { tree } = await hydrateTreeCacheWithEntries(newTree);
-          setTreeSha(await treeSha(tree));
+          const { sha } = await hydrateTreeCacheWithEntries(newTree, algorithm);
+          setTreeSha(sha);
           setState({ kind: 'updated' });
           return true;
         }
@@ -490,8 +493,15 @@ const FetchRef = gql`
       ref(qualifiedName: $ref) {
         id
         target {
+          __typename
           id
           oid
+          ... on Commit {
+            tree {
+              id
+              oid
+            }
+          }
         }
       }
     }

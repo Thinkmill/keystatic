@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 import {
+  blobSha,
   treeEntriesToTreeNodes,
   treeSha,
   updateTreeWithChanges,
@@ -34,7 +35,7 @@ for (const [expectedSha, str] of Object.entries(treeCases)) {
       })
     );
 
-    const sha = await treeSha(entries);
+    const sha = await treeSha(entries, 'sha1');
     expect(sha).toEqual(expectedSha);
   });
 }
@@ -121,7 +122,37 @@ test('updateTreeWithChanges', async () => {
   };
   const output = await updateTreeWithChanges(
     treeEntriesToTreeNodes(input),
-    changes
+    changes,
+    'sha1'
   );
   expect(output.entries).toEqual(expectedOutput);
+});
+
+test('updates SHA-256 blobs and trees using the same bytes as SHA-1', async () => {
+  const contents = textEncoder.encode('a');
+  expect(await blobSha(contents, 'sha1')).toBe(
+    '2e65efe2a145dda7ee51d1741299f848e5bf752e'
+  );
+  const { entries, sha } = await updateTreeWithChanges(
+    new Map(),
+    { additions: [{ path: 'posts/d.md', contents }], deletions: [] },
+    'sha256'
+  );
+  expect(entries.map(entry => entry.sha)).toEqual([
+    'fb343eecc6970b91a9f96e9e45f30606727ef1fe0500e233c5e5c37f45ee09a8',
+    'eb337bcee2061c5313c9a1392116b6c76039e9e30d71467ae359b36277e17dc7',
+  ]);
+  expect(sha).toBe(
+    '7405563da3c4d9bb881fed0d492f1890a7bbf9b4590fda0f2203647c355802f6'
+  );
+
+  const empty = await updateTreeWithChanges(
+    treeEntriesToTreeNodes(entries),
+    { additions: [], deletions: ['posts/d.md'] },
+    'sha256'
+  );
+  expect(empty.entries).toEqual([]);
+  expect(empty.sha).toBe(
+    '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321'
+  );
 });

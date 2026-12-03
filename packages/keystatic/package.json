@@ -234,9 +234,9 @@
       "react-server": "./src/reader/react-server-cache.ts",
       "default": "./src/reader/noop-cache.ts"
     },
-    "#sha1": {
-      "node": "./src/sha1/node.ts",
-      "default": "./src/sha1/webcrypto.ts"
+    "#hash": {
+      "node": "./src/hash/node.ts",
+      "default": "./src/hash/webcrypto.ts"
     },
     "#webcrypto": {
       "node": "./src/api/webcrypto/node.ts",
