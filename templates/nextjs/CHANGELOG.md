@@ -1,5 +1,11 @@
 # @keystatic/templates-nextjs
 
+## 0.0.74
+
+### Patch Changes
+
+- [#1693](https://github.com/Thinkmill/keystatic/pull/1693) [`a0c1a2b`](https://github.com/Thinkmill/keystatic/commit/a0c1a2b746b9d349bb534744ea4c65bc5242291c) Thanks [@gasparoff](https://github.com/gasparoff)! - Keep `scripts` and `devDependencies` in the published templates
+
 ## 0.0.73
 
 ### Patch Changes
