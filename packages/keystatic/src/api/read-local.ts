@@ -89,7 +89,7 @@ async function collectEntriesInDir(
               path: innerPath,
               contents: {
                 byteLength: contents.byteLength,
-                sha: await blobSha(contents),
+                sha: await blobSha(contents, 'sha256'),
               },
             };
           }
@@ -100,10 +100,11 @@ async function collectEntriesInDir(
 
 export async function readToDirEntries(baseDir: string) {
   const additions = await collectEntriesInDir(baseDir, []);
-  const { entries } = await updateTreeWithChanges(new Map(), {
-    additions: additions,
-    deletions: [],
-  });
+  const { entries } = await updateTreeWithChanges(
+    new Map(),
+    { additions, deletions: [] },
+    'sha256'
+  );
   return entries;
 }
 

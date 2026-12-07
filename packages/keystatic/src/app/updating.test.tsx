@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { fields } from '../form/api';
 import { Config } from '..';
-import { treeEntriesToTreeNodes, TreeEntry } from './trees';
+import { blobSha, treeEntriesToTreeNodes, TreeEntry } from './trees';
 import { getTreeKey } from './tree-key';
 
 // node only started setting the web crypto api globally in newer versions
@@ -12,6 +12,8 @@ if (!globalThis.crypto) {
 }
 
 const mocks = vi.hoisted(() => ({
+  headOid: 'a'.repeat(40),
+  hydrateTree: vi.fn(),
   mutate: vi.fn(),
   remoteHeads: [] as { oid: string; entries: TreeEntry[] }[],
   fetchRef: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock('./provider', () => ({
 }));
 
 vi.mock('./shell/data', () => ({
-  useBaseCommit: () => 'opened-head',
+  useBaseCommit: () => mocks.headOid,
   useCurrentBranch: () => 'main',
   useSetTreeSha: () => () => {},
   useRepoInfo: () => ({
@@ -42,14 +44,11 @@ vi.mock('./shell/data', () => ({
     data: { tree: treeEntriesToTreeNodes([]) },
   }),
   fetchGitHubTreeData: (...args: unknown[]) => mocks.fetchTree(...args),
-  hydrateTreeCacheWithEntries: async (entries: TreeEntry[]) => ({
-    entries: new Map(entries.map(e => [e.path, e])),
-    tree: treeEntriesToTreeNodes(entries),
-  }),
+  hydrateTreeCacheWithEntries: mocks.hydrateTree,
 }));
 
 vi.mock('./useItemData', () => ({
-  hydrateBlobCache: async () => 'blob-sha',
+  hydrateBlobCache: (...args: Parameters<typeof blobSha>) => blobSha(...args),
 }));
 
 // imported after the mocks are registered
@@ -103,7 +102,13 @@ const success = {
 
 function setRemoteHead(oid: string, entries: TreeEntry[]) {
   mocks.fetchRef.mockResolvedValueOnce({
-    data: { repository: { ref: { target: { oid } } } },
+    data: {
+      repository: {
+        ref: {
+          target: { __typename: 'Commit', oid, tree: { oid: `${oid}-tree` } },
+        },
+      },
+    },
   });
   mocks.fetchTree.mockImplementationOnce(async () => ({
     entries: new Map(entries.map(e => [e.path, e])),
@@ -138,6 +143,8 @@ async function save(hook: ReturnType<typeof renderUpsert>) {
 }
 
 beforeEach(() => {
+  mocks.headOid = 'a'.repeat(40);
+  mocks.hydrateTree.mockClear();
   mocks.mutate.mockReset();
   mocks.fetchRef.mockReset();
   mocks.fetchTree.mockReset();
@@ -159,9 +166,10 @@ describe('creating an entry (no local tree key)', () => {
     expect(state).toEqual({ kind: 'updated' });
     expect(mocks.mutate).toHaveBeenCalledTimes(2);
     expect(mocks.mutate.mock.calls[0][0].input.expectedHeadOid).toBe(
-      'opened-head'
+      mocks.headOid
     );
     expect(mocks.mutate.mock.calls[1][0].input.expectedHeadOid).toBe('head-2');
+    expect(mocks.fetchTree).toHaveBeenCalledWith('head-2-tree', config);
   });
 
   test('shows the new-branch dialog when the slug was created remotely', async () => {
@@ -190,6 +198,31 @@ describe('creating an entry (no local tree key)', () => {
     expect(mocks.mutate.mock.calls[1][0].input.expectedHeadOid).toBe('head-2');
   });
 });
+
+test.each([
+  [40, 'sha1'],
+  [64, 'sha256'],
+])(
+  'prepares cache entries for a %i-character GitHub object ID',
+  async (length, expectedAlgorithm) => {
+    mocks.headOid = 'a'.repeat(length);
+    mocks.mutate.mockResolvedValueOnce(success);
+
+    const { saved } = await save(renderUpsert(undefined));
+
+    expect(saved).toBe(true);
+    const [entries, algorithm] = mocks.hydrateTree.mock.calls[0] as [
+      TreeEntry[],
+      string,
+    ];
+    expect(entries).toHaveLength(3);
+    expect(entries.every(entry => entry.sha.length === length)).toBe(true);
+    expect(algorithm).toBe(expectedAlgorithm);
+    expect(mocks.mutate.mock.calls[0][0].input.expectedHeadOid).toBe(
+      mocks.headOid
+    );
+  }
+);
 
 describe('editing an entry (local tree key)', () => {
   const localTree = treeEntriesToTreeNodes(remoteTree({ 'new-post': 'v1' }));

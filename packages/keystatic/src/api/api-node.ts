@@ -160,7 +160,7 @@ async function blob(
     }
     throw err;
   }
-  const sha = await blobSha(contents);
+  const sha = await blobSha(contents, 'sha256');
 
   if (sha !== expectedSha) {
     return { status: 404, body: 'Not Found' };

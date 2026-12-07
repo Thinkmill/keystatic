@@ -34,7 +34,7 @@ export function useHasChanged(args: {
           await Promise.all(
             serializedState.extraFiles.map(async val => [
               JSON.stringify([val.path, val.parent]),
-              await blobSha(val.contents),
+              await blobSha(val.contents, 'sha256'),
             ])
           )
         ),

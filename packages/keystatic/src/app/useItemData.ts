@@ -13,6 +13,7 @@ import { loadDataFile } from './required-files';
 import { useBaseCommit, useRepoInfo, useTree } from './shell/data';
 import { getDirectoriesForTreeKey, getTreeKey } from './tree-key';
 import { TreeNode, getTreeNodeAtPath, TreeEntry, blobSha } from './trees';
+import { HashAlgorithm } from '../hash/algorithm';
 import { LOADING, useData } from './useData';
 import {
   FormatInfo,
@@ -322,8 +323,11 @@ export function useItemData(args: UseItemDataArgs) {
 
 const blobCache = new LRUCache<string, MaybePromise<Uint8Array>>({ max: 200 });
 
-export async function hydrateBlobCache(contents: Uint8Array) {
-  const sha = await blobSha(contents);
+export async function hydrateBlobCache(
+  contents: Uint8Array,
+  algorithm: HashAlgorithm
+) {
+  const sha = await blobSha(contents, algorithm);
   blobCache.set(sha, contents);
   await setBlobToPersistedCache(sha, contents);
   return sha;
