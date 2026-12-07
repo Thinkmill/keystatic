@@ -295,16 +295,23 @@ function CollectionTable(
   const currentBranch = useCurrentBranch();
   let isLocalMode = isLocalConfig(props.config);
   let router = useRouter();
-  let [sortDescriptor, setSortDescriptor] = useState<SortDescriptor>({
-    column: SLUG,
-    direction: 'ascending',
+
+  const collection = props.config.collections![props.collection]!;
+
+  let [sortDescriptor, setSortDescriptor] = useState<SortDescriptor>(() => {
+    const { defaultSort } = collection;
+    if (defaultSort && collection.columns?.includes(defaultSort.column)) {
+      return {
+        column: defaultSort.column,
+        direction: defaultSort.direction,
+      };
+    }
+    return { column: SLUG, direction: 'ascending' };
   });
   let hideStatusColumn =
     isLocalMode || currentBranch === repoInfo?.defaultBranch;
 
   const baseCommit = useBaseCommit();
-
-  const collection = props.config.collections![props.collection]!;
 
   const entriesWithStatus = useMemo(() => {
     const defaultEntries = new Map(
