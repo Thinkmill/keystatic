@@ -2,4 +2,4 @@
 '@keystatic/core': patch
 ---
 
-Fix Keystatic Cloud sign-in sometimes ending on `Bad response: 400 {"error":"invalid_grant","error_description":"Invalid code"}` although the sign-in succeeded. The OAuth callback exchanged the authorization code again whenever it re-rendered with a new router object (and twice in React StrictMode); it now exchanges each code once.
+The Keystatic Cloud OAuth callback now exchanges an authorization code only once while it is mounted. Its effect ran twice in React StrictMode (development) and again whenever the router object changed, and each extra run sent a second token request that Keystatic Cloud rejects with `invalid_grant`.

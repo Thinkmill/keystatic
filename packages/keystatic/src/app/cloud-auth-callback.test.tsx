@@ -64,7 +64,7 @@ test('exchanges the authorization code once when the router re-renders', async (
       <KeystaticCloudAuthCallback config={config} />
     </RouterProvider>
   );
-  // a re-render of RouterProvider gives the callback a new router object
+  // without the React Compiler (as in these tests) a re-render of RouterProvider gives the callback a new router object
   rerender(
     <RouterProvider>
       <KeystaticCloudAuthCallback config={config} />
