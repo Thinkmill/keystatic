@@ -1,6 +1,6 @@
 import { ProgressCircle } from '@keystar/ui/progress';
 import { Text } from '@keystar/ui/typography';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as s from 'superstruct';
 import { Config } from '../config';
 import { useRouter } from './router';
@@ -35,8 +35,18 @@ export function KeystaticCloudAuthCallback({ config }: { config: Config }) {
     return storedState;
   }, []);
   const [error, setError] = useState<null | Error>(null);
+  // an authorization code can only be exchanged once, but this effect runs
+  // again whenever the router object changes (and twice in StrictMode)
+  const exchangedCode = useRef<string | null>(null);
   useEffect(() => {
-    if (code && state && storedState && config.cloud?.project) {
+    if (
+      code &&
+      state &&
+      storedState &&
+      config.cloud?.project &&
+      exchangedCode.current !== code
+    ) {
+      exchangedCode.current = code;
       const { project } = config.cloud;
       (async () => {
         const res = await fetch(`${KEYSTATIC_CLOUD_API_URL}/oauth/token`, {
