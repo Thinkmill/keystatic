@@ -2,6 +2,7 @@
 import path from 'path';
 import { component, fields, collection, config } from '../src';
 import { EntryWithResolvedLinkedFiles, createReader } from '../src/reader';
+import { testdir } from './test-utils';
 import { expect, test } from 'vitest';
 // this whole thing is so the tests run with NODE_OPTIONS=--experimental-vm-modules and without it
 import { pkgDir } from '#dir';
@@ -306,4 +307,56 @@ test('errors', async () => {
     number: Must be a number
     text: Must be a string]
   `);
+});
+
+test('list and all with a path after the wildcard', async () => {
+  const schema = { title: fields.slug({ name: { label: 'Title' } }) };
+  const dir = await testdir({
+    'packages/button/docs/index.json': JSON.stringify({ title: 'Button' }),
+    'packages/button/package.json': '{}',
+    'packages/no-docs/package.json': '{}',
+    'data/button/meta.json': JSON.stringify({ title: 'Button' }),
+    'data/no-meta/other.json': '{}',
+    'data/stray.json': '{}',
+    'nested/forms/button/docs/index.json': JSON.stringify({ title: 'Button' }),
+    'nested/forms/docs/index.json': JSON.stringify({ title: 'Forms' }),
+  });
+  const reader = createReader(
+    dir,
+    config({
+      storage: { kind: 'local' },
+      collections: {
+        index: collection({
+          label: 'Index',
+          path: 'packages/*/docs/',
+          slugField: 'title',
+          format: 'json',
+          schema,
+        }),
+        outer: collection({
+          label: 'Outer',
+          path: 'data/*/meta',
+          slugField: 'title',
+          format: 'json',
+          schema,
+        }),
+        nested: collection({
+          label: 'Nested',
+          path: 'nested/**/docs/',
+          slugField: 'title',
+          format: 'json',
+          schema,
+        }),
+      },
+    })
+  );
+  expect(await reader.collections.index.list()).toEqual(['button']);
+  expect(await reader.collections.index.all()).toEqual([
+    { slug: 'button', entry: { title: 'Button' } },
+  ]);
+  expect(await reader.collections.outer.list()).toEqual(['button']);
+  expect((await reader.collections.nested.list()).sort()).toEqual([
+    'forms',
+    'forms/button',
+  ]);
 });

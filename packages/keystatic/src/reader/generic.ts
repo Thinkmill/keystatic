@@ -11,6 +11,7 @@ import {
   FormatInfo,
   getCollectionFormat,
   getCollectionItemPath,
+  getCollectionItemSlugSuffix,
   getCollectionPath,
   getDataFileExtension,
   getEntryDataFilepath,
@@ -219,6 +220,7 @@ const listCollection = cache(async function listCollection(
   glob: Glob,
   formatInfo: FormatInfo,
   extension: string,
+  suffix: string,
   fsReader: MinimalFs
 ) {
   const entries: { entry: DirEntry; name: string }[] =
@@ -235,11 +237,14 @@ const listCollection = cache(async function listCollection(
   return (
     await Promise.all(
       entries.map(async x => {
-        if (formatInfo.dataLocation === 'index') {
+        if (formatInfo.dataLocation === 'index' || suffix) {
           if (x.entry.kind !== 'directory') return [];
           if (
             !(await fsReader.fileExists(
-              getEntryDataFilepath(`${collectionPath}/${x.name}`, formatInfo)
+              getEntryDataFilepath(
+                `${collectionPath}/${x.name}${suffix}`,
+                formatInfo
+              )
             ))
           ) {
             return [];
@@ -267,6 +272,7 @@ export function collectionReader(
   const schema = fields.object(collectionConfig.schema);
   const glob = getSlugGlobForCollection(config, collection);
   const extension = getDataFileExtension(formatInfo);
+  const suffix = getCollectionItemSlugSuffix(config, collection);
 
   const read: CollectionReader<any, any>['read'] = (slug, ...args) =>
     readItem(
@@ -282,7 +288,14 @@ export function collectionReader(
     );
 
   const list = () =>
-    listCollection(collectionPath, glob, formatInfo, extension, fsReader);
+    listCollection(
+      collectionPath,
+      glob,
+      formatInfo,
+      extension,
+      suffix,
+      fsReader
+    );
 
   return {
     read,
