@@ -16,7 +16,10 @@ import {
   getEntryDataFilepath,
   getSingletonFormat,
   getSingletonPath,
+  getSlugFields,
   getSlugGlobForCollection,
+  getSlugSegmentForField,
+  isSlugShapeValid,
 } from '../app/path-utils';
 import { parseProps } from '../form/parse-props';
 import { loadDataFile } from '../app/required-files';
@@ -26,6 +29,19 @@ import { cache } from '#react-cache-in-react-server';
 import { formatFormDataError } from '../form/error-formatting';
 
 type EntryReaderOpts = { resolveLinkedFiles?: boolean };
+
+// SlugField may be a union when a collection uses slugFields
+type IsSlugFieldKey<Key, SlugField extends string> = string extends SlugField
+  ? false
+  : [Key] extends [SlugField]
+  ? true
+  : false;
+
+type SlugFieldOfCollection<C> = C extends { slugField: infer S extends string }
+  ? S
+  : C extends { slugFields: readonly (infer S extends string)[] }
+  ? S
+  : never;
 
 type ValueForReadingWithMode<
   Schema extends ComponentSchema,
@@ -41,16 +57,19 @@ type OptionalChain<
 
 export type Entry<
   CollectionOrSingleton extends Collection<any, any> | Singleton<any>,
-> = CollectionOrSingleton extends Collection<infer Schema, infer SlugField>
-  ? CollectionEntry<Schema, SlugField>
+> = CollectionOrSingleton extends Collection<infer Schema, any>
+  ? CollectionEntry<Schema, SlugFieldOfCollection<CollectionOrSingleton>>
   : CollectionOrSingleton extends Singleton<infer Schema>
   ? SingletonEntry<Schema>
   : never;
 
 export type EntryWithResolvedLinkedFiles<
   CollectionOrSingleton extends Collection<any, any> | Singleton<any>,
-> = CollectionOrSingleton extends Collection<infer Schema, infer SlugField>
-  ? CollectionEntryWithResolvedLinkedFiles<Schema, SlugField>
+> = CollectionOrSingleton extends Collection<infer Schema, any>
+  ? CollectionEntryWithResolvedLinkedFiles<
+      Schema,
+      SlugFieldOfCollection<CollectionOrSingleton>
+    >
   : CollectionOrSingleton extends Singleton<infer Schema>
   ? SingletonEntryWithResolvedLinkedFiles<Schema>
   : never;
@@ -59,7 +78,7 @@ type CollectionEntryWithResolvedLinkedFiles<
   Schema extends Record<string, ComponentSchema>,
   SlugField extends string,
 > = {
-  [Key in keyof Schema]: SlugField extends Key
+  [Key in keyof Schema]: IsSlugFieldKey<Key, SlugField> extends true
     ? Schema[Key] extends SlugFormField<
         any,
         any,
@@ -75,7 +94,7 @@ type CollectionEntry<
   Schema extends Record<string, ComponentSchema>,
   SlugField extends string,
 > = {
-  [Key in keyof Schema]: SlugField extends Key
+  [Key in keyof Schema]: IsSlugFieldKey<Key, SlugField> extends true
     ? Schema[Key] extends SlugFormField<
         any,
         any,
@@ -103,7 +122,7 @@ export type CollectionReader<
     ...opts: Opts & [opts?: EntryReaderOpts]
   ) => Promise<
     | {
-        [Key in keyof Schema]: SlugField extends Key
+        [Key in keyof Schema]: IsSlugFieldKey<Key, SlugField> extends true
           ? Schema[Key] extends SlugFormField<
               any,
               any,
@@ -126,7 +145,7 @@ export type CollectionReader<
     slug: string,
     ...opts: Opts & [opts?: EntryReaderOpts]
   ) => Promise<{
-    [Key in keyof Schema]: SlugField extends Key
+    [Key in keyof Schema]: IsSlugFieldKey<Key, SlugField> extends true
       ? Schema[Key] extends SlugFormField<
           any,
           any,
@@ -149,7 +168,7 @@ export type CollectionReader<
     {
       slug: string;
       entry: {
-        [Key in keyof Schema]: SlugField extends Key
+        [Key in keyof Schema]: IsSlugFieldKey<Key, SlugField> extends true
           ? Schema[Key] extends SlugFormField<
               any,
               any,
@@ -196,6 +215,31 @@ export type MinimalFs = {
   fileExists(path: string): Promise<boolean>;
 };
 
+async function getEntriesAtDepth(
+  parent: string,
+  prefix: string,
+  depth: number,
+  fsReader: MinimalFs
+): Promise<{ entry: DirEntry; name: string }[]> {
+  return (
+    await Promise.all(
+      (await fsReader.readdir(parent)).map(async dirent => {
+        const name = `${prefix}${dirent.name}`;
+        if (depth === 1) {
+          return [{ entry: dirent, name }];
+        }
+        if (dirent.kind !== 'directory') return [];
+        return getEntriesAtDepth(
+          `${parent}/${dirent.name}`,
+          `${name}/`,
+          depth - 1,
+          fsReader
+        );
+      })
+    )
+  ).flat();
+}
+
 async function getAllEntries(
   parent: string,
   fsReader: MinimalFs
@@ -219,10 +263,13 @@ const listCollection = cache(async function listCollection(
   glob: Glob,
   formatInfo: FormatInfo,
   extension: string,
-  fsReader: MinimalFs
+  fsReader: MinimalFs,
+  slugFieldCount: number
 ) {
   const entries: { entry: DirEntry; name: string }[] =
-    glob === '*'
+    slugFieldCount > 1
+      ? await getEntriesAtDepth(collectionPath, '', slugFieldCount, fsReader)
+      : glob === '*'
       ? (await fsReader.readdir(collectionPath)).map(entry => ({
           entry,
           name: entry.name,
@@ -266,6 +313,7 @@ export function collectionReader(
   const collectionConfig = config.collections![collection];
   const schema = fields.object(collectionConfig.schema);
   const glob = getSlugGlobForCollection(config, collection);
+  const slugFields = getSlugFields(collectionConfig);
   const extension = getDataFileExtension(formatInfo);
 
   const read: CollectionReader<any, any>['read'] = (slug, ...args) =>
@@ -277,12 +325,19 @@ export function collectionReader(
       `"${slug}" in collection "${collection}"`,
       fsReader,
       slug,
-      collectionConfig.slugField,
+      slugFields,
       glob
     );
 
   const list = () =>
-    listCollection(collectionPath, glob, formatInfo, extension, fsReader);
+    listCollection(
+      collectionPath,
+      glob,
+      formatInfo,
+      extension,
+      fsReader,
+      slugFields.length
+    );
 
   return {
     read,
@@ -320,13 +375,12 @@ const readItem = cache(async function readItem(
   resolveLinkedFiles: boolean | undefined,
   debugReference: string,
   fsReader: MinimalFs,
-  ...slugInfo: [slug: undefined] | [slug: string, field: string, glob: Glob]
+  ...slugInfo:
+    | [slug: undefined]
+    | [slug: string, fields: readonly string[], glob: Glob]
 ) {
   if (typeof slugInfo[0] === 'string') {
-    if (slugInfo[0].includes('\\')) return null;
-    const split = slugInfo[0].split('/');
-    if (slugInfo[2] === '*' && split.length !== 1) return null;
-    if (split.includes('..') || split.includes('.')) return null;
+    if (!isSlugShapeValid(slugInfo[1], slugInfo[2], slugInfo[0])) return null;
   }
   const dataFile = await fsReader.readFile(
     getEntryDataFilepath(itemDir, formatInfo)
@@ -366,12 +420,19 @@ const readItem = cache(async function readItem(
           };
         }
         if (path.length === 1 && slugInfo[0] !== undefined) {
-          const [slug, slugField, glob] = slugInfo;
-          if (path[0] === slugField) {
+          const [slug, slugFields, glob] = slugInfo;
+          const segment =
+            typeof path[0] === 'string'
+              ? getSlugSegmentForField(slugFields, slug, path[0])
+              : undefined;
+          if (segment !== undefined) {
             if (schema.formKind !== 'slug') {
-              throw new Error(`Slug field ${slugInfo[1]} is not a slug field`);
+              throw new Error(`Slug field ${path[0]} is not a slug field`);
             }
-            return schema.reader.parseWithSlug(value, { slug, glob });
+            return schema.reader.parseWithSlug(value, {
+              slug: segment,
+              glob: slugFields.length > 1 ? '*' : glob,
+            });
           }
         }
         return schema.reader.parse(value);
@@ -441,7 +502,7 @@ export type BaseReader<
   collections: {
     [Key in keyof Collections]: CollectionReader<
       Collections[Key]['schema'],
-      Collections[Key]['slugField']
+      SlugFieldOfCollection<Collections[Key]>
     >;
   };
   singletons: {

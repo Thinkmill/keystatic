@@ -5,18 +5,22 @@ import { getSlugFromState } from './utils';
 import { serializeProps } from '../form/serialize-props';
 import { useData } from './useData';
 import { blobSha } from './trees';
+import { SlugFieldsLike, toSlugFields } from './path-utils';
 
 export function useHasChanged(args: {
   initialState: unknown;
   state: unknown;
   schema: ObjectField<Record<string, ComponentSchema>>;
-  slugField: string | undefined;
+  slugField: SlugFieldsLike | undefined;
 }) {
   const serialize = useCallback(
     async (state: unknown) => {
       const slug = args.slugField
         ? getSlugFromState(
-            { schema: args.schema.fields, slugField: args.slugField },
+            {
+              schema: args.schema.fields,
+              slugFields: toSlugFields(args.slugField),
+            },
             state as Record<string, unknown>
           )
         : undefined;

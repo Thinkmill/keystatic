@@ -9,6 +9,7 @@ import {
   getCollectionItemSlugSuffix,
   getCollectionPath,
   getDataFileExtension,
+  getSlugFields,
   getSlugGlobForCollection,
 } from './path-utils';
 import { collectDirectoriesUsedInSchema, getTreeKey } from './tree-key';
@@ -79,17 +80,22 @@ export function getRepoUrl(config: { owner: string; name: string }) {
 
 export function getSlugFromState(
   collectionConfig: {
-    slugField: string;
+    slugField?: string;
+    slugFields?: readonly string[];
     schema: Record<string, ComponentSchema>;
   },
   state: Record<string, unknown>
 ) {
-  const value = state[collectionConfig.slugField];
-  const field = collectionConfig.schema[collectionConfig.slugField];
-  if (field.kind !== 'form' || field.formKind !== 'slug') {
-    throw new Error(`slugField is not a slug field`);
-  }
-  return field.serializeWithSlug(value).slug;
+  return getSlugFields(collectionConfig)
+    .map(slugField => {
+      const value = state[slugField];
+      const field = collectionConfig.schema[slugField];
+      if (field.kind !== 'form' || field.formKind !== 'slug') {
+        throw new Error(`slugField is not a slug field`);
+      }
+      return field.serializeWithSlug(value).slug;
+    })
+    .join('/');
 }
 
 export function getEntriesInCollectionWithTreeKey(
@@ -108,8 +114,26 @@ export function getEntriesInCollectionWithTreeKey(
   const entries: { key: string; slug: string; sha: string }[] = [];
   const directoriesUsedInSchema = [...collectDirectoriesUsedInSchema(schema)];
   const suffix = getCollectionItemSlugSuffix(config, collection);
-  const possibleEntries = new Map(directory);
-  if (glob === '**') {
+  const slugFieldCount = getSlugFields(collectionConfig).length;
+  let possibleEntries = new Map(directory);
+  if (slugFieldCount > 1) {
+    // with slugFields, entries are exactly one level deep per slug field
+    possibleEntries = new Map();
+    const handleDirectory = (
+      dir: Map<string, TreeNode>,
+      prefix: string,
+      depth: number
+    ) => {
+      for (const [key, entry] of dir) {
+        if (depth === slugFieldCount) {
+          possibleEntries.set(`${prefix}${key}`, entry);
+        } else if (entry.children) {
+          handleDirectory(entry.children, `${prefix}${key}/`, depth + 1);
+        }
+      }
+    };
+    handleDirectory(directory, '', 1);
+  } else if (glob === '**') {
     const handleDirectory = (dir: Map<string, TreeNode>, prefix: string) => {
       for (const [key, entry] of dir) {
         if (entry.children) {

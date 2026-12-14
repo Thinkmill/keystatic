@@ -56,7 +56,9 @@ import {
   getCollectionPath,
   getEntriesInCollectionWithTreeKey,
   getEntryDataFilepath,
+  getSlugFields,
   getSlugGlobForCollection,
+  getSlugSegmentForField,
   isLocalConfig,
 } from './utils';
 import { notFound } from './not-found';
@@ -357,6 +359,7 @@ function CollectionTable(
         })
       );
       const glob = getSlugGlobForCollection(props.config, props.collection);
+      const slugFields = getSlugFields(collection);
       const rootSchema = { kind: 'object' as const, fields: collection.schema };
       const parsedEntries = new Map<string, Record<string, unknown>>();
       for (const [slug, dataFile] of entries) {
@@ -377,18 +380,18 @@ function CollectionTable(
               ) {
                 return;
               }
-              if (path.length === 1 && slug !== undefined) {
-                if (path[0] === collection.slugField) {
-                  if (schema.formKind !== 'slug') {
-                    throw new Error(
-                      `Slug field ${collection.slugField} is not a slug field`
-                    );
-                  }
-                  return schema.reader.parseWithSlug(value, {
-                    slug,
-                    glob,
-                  });
+              const slugSegment =
+                path.length === 1 && slug !== undefined
+                  ? getSlugSegmentForField(slugFields, slug, path[0])
+                  : undefined;
+              if (slugSegment !== undefined) {
+                if (schema.formKind !== 'slug') {
+                  throw new Error(`Slug field ${path[0]} is not a slug field`);
                 }
+                return schema.reader.parseWithSlug(value, {
+                  slug: slugSegment,
+                  glob: slugFields.length > 1 ? '*' : glob,
+                });
               }
               return schema.reader.parse(value);
             },
