@@ -5,6 +5,7 @@ import { serializeEntryToFiles } from './updating';
 import { parseEntry } from './useItemData';
 import { FormatInfo, getEntryDataFilepath } from './utils';
 import * as s from 'superstruct';
+import { SlugFieldsLike } from './path-utils';
 
 const keystaticEntryAttributeSchema = s.type({
   slug: s.optional(s.string()),
@@ -22,7 +23,7 @@ function parseEntryFromHtml(
   html: string,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugField: string | undefined
+  slugField: SlugFieldsLike | undefined
 ) {
   const parsedHtml = new DOMParser().parseFromString(html, 'text/html');
   const pre = parsedHtml.querySelector('pre');
@@ -52,7 +53,7 @@ function parseEntryFromPlaintext(
   bytes: Uint8Array,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugInfo: { field: string; slug: string } | undefined
+  slugInfo: { field: SlugFieldsLike; slug: string } | undefined
 ) {
   try {
     const dirpath = slugInfo?.slug ?? 'entry';
@@ -66,7 +67,7 @@ function parseEntryFromPlaintext(
 export async function getPastedEntry(
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugInfo: { field: string; slug: string } | undefined
+  slugInfo: { field: SlugFieldsLike; slug: string } | undefined
 ) {
   let clipboardItems: ClipboardItem[];
   try {
@@ -114,7 +115,7 @@ function serializeEntryForClipboard(
   state: Record<string, unknown>,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slug: { field: string; value: string } | undefined
+  slug: { field: SlugFieldsLike; value: string } | undefined
 ) {
   const basePath = slug?.value ?? 'entry';
   const files = serializeEntryToFiles({
@@ -146,7 +147,7 @@ export function copyEntryToClipboard(
   state: Record<string, unknown>,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slug: { field: string; value: string } | undefined
+  slug: { field: SlugFieldsLike; value: string } | undefined
 ) {
   const out = serializeEntryForClipboard(state, format, schema, slug);
   navigator.clipboard.write([

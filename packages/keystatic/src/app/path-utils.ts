@@ -16,7 +16,99 @@ function getConfiguredCollectionPath(config: Config, collection: string) {
       `Collection path must end with /* or /** or include /*/ or /**/ but ${collection} has ${path}`
     );
   }
+  const slugFields = getSlugFields(collectionConfig);
+  const globSegments = path.split('/').filter(x => x === '*' || x === '**');
+  if (slugFields.length > 1) {
+    if (globSegments.includes('**')) {
+      throw new Error(
+        `Collection paths cannot include /**/ when slugFields is used but ${collection} has ${path}`
+      );
+    }
+    if (globSegments.length !== slugFields.length) {
+      throw new Error(
+        `Collection path must include one * segment for each field in slugFields (${slugFields.length}) but ${collection} has ${path}`
+      );
+    }
+  } else if (globSegments.length > 1) {
+    throw new Error(
+      `Collection path can only include one * or ** segment unless slugFields is used but ${collection} has ${path}`
+    );
+  }
   return path;
+}
+
+/**
+ * The fields that make up an entry's slug, in the order of the `*` segments
+ * in the collection's path. For collections with a single `slugField`, this
+ * is just that field.
+ */
+export function getSlugFields(collectionConfig: {
+  slugField?: string;
+  slugFields?: readonly string[];
+}): readonly string[] {
+  if (collectionConfig.slugFields !== undefined) {
+    if (collectionConfig.slugFields.length === 0) {
+      throw new Error('slugFields must include at least one field');
+    }
+    return collectionConfig.slugFields;
+  }
+  if (collectionConfig.slugField === undefined) {
+    throw new Error('Collections must have a slugField or slugFields');
+  }
+  return [collectionConfig.slugField];
+}
+
+/**
+ * The field whose value is the last segment of an entry's slug. This is the
+ * field that slug uniqueness is checked against in the editor.
+ */
+export function getLeafSlugField(collectionConfig: {
+  slugField?: string;
+  slugFields?: readonly string[];
+}): string {
+  const fields = getSlugFields(collectionConfig);
+  return fields[fields.length - 1];
+}
+
+/**
+ * Gets the part of an entry's slug that belongs to a given slug field.
+ * Returns undefined if the field is not a slug field of the collection.
+ */
+export type SlugFieldsLike = string | readonly string[];
+
+export function toSlugFields(fields: SlugFieldsLike): readonly string[] {
+  return typeof fields === 'string' ? [fields] : fields;
+}
+
+export function getSlugSegmentForField(
+  fields: SlugFieldsLike,
+  slug: string,
+  field: string | number
+): string | undefined {
+  if (typeof field !== 'string') return undefined;
+  const slugFields = toSlugFields(fields);
+  const index = slugFields.indexOf(field);
+  if (index === -1) return undefined;
+  if (slugFields.length === 1) return slug;
+  return slug.split('/')[index];
+}
+
+/**
+ * Whether a slug has the right shape for a collection: one segment per slug
+ * field when slugFields is used, otherwise any slug allowed by the glob.
+ */
+export function isSlugShapeValid(
+  slugFields: readonly string[],
+  glob: Glob,
+  slug: string
+) {
+  if (slug.includes('\\')) return false;
+  const split = slug.split('/');
+  if (split.includes('..') || split.includes('.')) return false;
+  if (slugFields.length > 1) {
+    return split.length === slugFields.length && split.every(x => x.length > 0);
+  }
+  return glob === '**' || split.length === 1;
 }
 
 export function getCollectionPath(config: Config, collection: string) {
@@ -62,7 +154,9 @@ export function getCollectionItemSlugSuffix(
   collection: string
 ) {
   const configuredPath = getConfiguredCollectionPath(config, collection);
-  const path = fixPath(configuredPath.replace(/^[^*]+\*\*?/, ''));
+  const path = fixPath(
+    configuredPath.slice(configuredPath.lastIndexOf('*') + 1)
+  );
   return path ? `/${path}` : '';
 }
 

@@ -15,7 +15,12 @@ import {
   useSetTreeSha,
 } from './shell/data';
 import { hydrateBlobCache } from './useItemData';
-import { FormatInfo, getEntryDataFilepath, getPathPrefix } from './path-utils';
+import {
+  FormatInfo,
+  getEntryDataFilepath,
+  getPathPrefix,
+  SlugFieldsLike,
+} from './path-utils';
 import {
   getTreeNodeAtPath,
   TreeEntry,
@@ -58,7 +63,7 @@ export function serializeEntryToFiles(args: {
   schema: Record<string, ComponentSchema>;
   format: FormatInfo;
   state: unknown;
-  slug: { value: string; field: string } | undefined;
+  slug: { value: string; field: SlugFieldsLike } | undefined;
 }) {
   let { value: stateWithExtraFilesRemoved, extraFiles } = serializeProps(
     args.state,
@@ -114,7 +119,7 @@ export function useUpsertItem(args: {
   format: FormatInfo;
   currentLocalTreeKey: string | undefined;
   basePath: string;
-  slug: { value: string; field: string } | undefined;
+  slug: { value: string; field: SlugFieldsLike } | undefined;
 }) {
   const [state, setState] = useState<
     | { kind: 'idle' }

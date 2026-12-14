@@ -1,13 +1,14 @@
 import { transformProps } from './props-value';
 import { ReadonlyPropPath } from './fields/document/DocumentEditor/component-blocks/utils';
 import { getSlugFromState } from '../app/utils';
+import { SlugFieldsLike, toSlugFields } from '../app/path-utils';
 import { ComponentSchema } from '..';
 
 export function serializeProps(
   rootValue: unknown,
   rootSchema: ComponentSchema,
   // note you might have a slug without a slug field when serializing props inside a component block or etc. in the editor
-  slugField: string | undefined,
+  slugField: SlugFieldsLike | undefined,
   slug: string | undefined,
   shouldSuggestFilenamePrefix: boolean
 ) {
@@ -19,7 +20,11 @@ export function serializeProps(
   return {
     value: transformProps(rootSchema, rootValue, {
       form(schema, value, propPath) {
-        if (propPath.length === 1 && slugField === propPath[0]) {
+        if (
+          propPath.length === 1 &&
+          slugField !== undefined &&
+          toSlugFields(slugField).includes(propPath[0] as string)
+        ) {
           if (schema.formKind !== 'slug') {
             throw new Error('slugField is a not a slug field');
           }

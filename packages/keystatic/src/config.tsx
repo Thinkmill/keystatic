@@ -29,9 +29,21 @@ export type Collection<
   columns?: string[];
   template?: string;
   parseSlugForSort?: (slug: string) => string | number;
-  slugField: SlugField;
   schema: Schema;
-};
+} & (
+  | { slugField: SlugField; slugFields?: never }
+  | {
+      /**
+       * Multiple slug fields that make up the path of an entry. Each field
+       * fills one `*` segment of `path`, in order. For example, with
+       * `slugFields: ['locale', 'slug']` and a path of `content/blog/` followed
+       * by two `*` segments, an entry is stored at
+       * `content/blog/{locale}/{slug}` and its slug is `{locale}/{slug}`.
+       */
+      slugFields: readonly [SlugField, ...SlugField[]];
+      slugField?: never;
+    }
+);
 
 export type Singleton<Schema extends Record<string, ComponentSchema>> = {
   label: string;

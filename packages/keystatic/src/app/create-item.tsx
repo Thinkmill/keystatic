@@ -40,6 +40,7 @@ import { useYJsValue } from './useYJsValue';
 import {
   getCollectionFormat,
   getCollectionItemPath,
+  getSlugFields,
   getSlugFromState,
   isGitHubConfig,
   useShowRestoredDraftMessage,
@@ -95,7 +96,7 @@ function CreateItemWrapper(props: {
           ),
           format,
           schema: collectionConfig.schema,
-          slug: { field: collectionConfig.slugField, slug: stored.slug },
+          slug: { field: getSlugFields(collectionConfig), slug: stored.slug },
         },
         stored.files
       );
@@ -111,10 +112,10 @@ function CreateItemWrapper(props: {
 
   const slug = useMemo(() => {
     if (duplicateSlug) {
-      return { field: collectionConfig.slugField, slug: duplicateSlug };
+      return { field: getSlugFields(collectionConfig), slug: duplicateSlug };
     }
     if (collectionConfig.template) {
-      return { field: collectionConfig.slugField, slug: '' };
+      return { field: getSlugFields(collectionConfig), slug: '' };
     }
   }, [duplicateSlug, collectionConfig]);
 
@@ -288,7 +289,7 @@ function CreateItemLocal(props: {
     schema: collectionConfig.schema,
     format: formatInfo,
     currentLocalTreeKey: undefined,
-    slug: { field: collectionConfig.slugField, value: slug },
+    slug: { field: getSlugFields(collectionConfig), value: slug },
   });
   const createItem = useEventCallback(_createItem);
 
@@ -296,7 +297,7 @@ function CreateItemLocal(props: {
     initialState,
     schema,
     state,
-    slugField: collectionConfig.slugField,
+    slugField: getSlugFields(collectionConfig),
   });
   const hasCreated =
     createResult.kind === 'updated' || createResult.kind === 'loading';
@@ -314,7 +315,7 @@ function CreateItemLocal(props: {
         basePath,
         format: formatInfo,
         schema: collectionConfig.schema,
-        slug: { field: collectionConfig.slugField, value: slug },
+        slug: { field: getSlugFields(collectionConfig), value: slug },
         state,
       });
       const files = new Map(serialized.map(x => [x.path, x.contents]));
@@ -381,7 +382,7 @@ function CreateItemCollab(props: {
     schema: collectionConfig.schema,
     format: formatInfo,
     currentLocalTreeKey: undefined,
-    slug: { field: collectionConfig.slugField, value: slug },
+    slug: { field: getSlugFields(collectionConfig), value: slug },
   });
   const createItem = useEventCallback(_createItem);
 
@@ -446,7 +447,11 @@ function CreateItemInner(props: {
     createResult.kind === 'updated' || createResult.kind === 'loading'
       ? props.slug
       : undefined;
-  const slugInfo = useSlugFieldInfo(props.collection, currentSlug);
+  const slugInfo = useSlugFieldInfo(
+    props.collection,
+    currentSlug,
+    props.state as Record<string, unknown>
+  );
 
   const onCreate = async () => {
     if (createResult.kind === 'loading') return;
@@ -463,14 +468,14 @@ function CreateItemInner(props: {
 
   const onCopy = () => {
     copyEntryToClipboard(props.state, formatInfo, collectionConfig.schema, {
-      field: collectionConfig.slugField,
+      field: getSlugFields(collectionConfig),
       value: getSlugFromState(collectionConfig, props.state),
     });
   };
 
   const onPaste = async () => {
     const entry = await getPastedEntry(formatInfo, collectionConfig.schema, {
-      field: collectionConfig.slugField,
+      field: getSlugFields(collectionConfig),
       slug: getSlugFromState(collectionConfig, props.state),
     });
     if (entry) {

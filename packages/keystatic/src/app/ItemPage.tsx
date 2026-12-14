@@ -54,7 +54,11 @@ import { FormForEntry, containerWidthForEntryLayout } from './entry-form';
 import { ForkRepoDialog } from './fork-repo';
 import l10nMessages from './l10n';
 import { NotFoundBoundary, notFound } from './not-found';
-import { getDataFileExtension, getPathPrefix } from './path-utils';
+import {
+  getDataFileExtension,
+  getPathPrefix,
+  getSlugFields,
+} from './path-utils';
 import { useRouter } from './router';
 import { HeaderBreadcrumbs } from './shell/HeaderBreadcrumbs';
 import { useYjsIfAvailable } from './shell/collab';
@@ -148,7 +152,11 @@ function ItemPageInner(
     : undefined;
   const { push, replace } = router;
 
-  const slugInfo = useSlugFieldInfo(collection, itemSlug);
+  const slugInfo = useSlugFieldInfo(
+    collection,
+    itemSlug,
+    props.state as Record<string, unknown>
+  );
 
   const [deleteResult, deleteItem, resetDeleteItem] = useDeleteItem({
     initialFiles: props.initialFiles,
@@ -192,14 +200,14 @@ function ItemPageInner(
 
   const onCopy = useEventCallback(() => {
     copyEntryToClipboard(props.state, formatInfo, collectionConfig.schema, {
-      field: collectionConfig.slugField,
+      field: getSlugFields(collectionConfig),
       value: getSlugFromState(collectionConfig, props.state),
     });
   });
 
   const onPaste = useEventCallback(async () => {
     const entry = await getPastedEntry(formatInfo, collectionConfig.schema, {
-      field: collectionConfig.slugField,
+      field: getSlugFields(collectionConfig),
       slug: getSlugFromState(collectionConfig, props.state),
     });
     if (entry) {
@@ -417,7 +425,7 @@ function LocalItemPage(
     initialState,
     schema,
     state,
-    slugField: collectionConfig.slugField,
+    slugField: getSlugFields(collectionConfig),
   });
 
   const slug = getSlugFromState(collectionConfig, state);
@@ -431,7 +439,7 @@ function LocalItemPage(
     basePath: futureBasePath,
     format: formatInfo,
     currentLocalTreeKey: localTreeKey,
-    slug: { field: collectionConfig.slugField, value: slug },
+    slug: { field: getSlugFields(collectionConfig), value: slug },
   });
 
   useEffect(() => {
@@ -441,7 +449,7 @@ function LocalItemPage(
         basePath: futureBasePath,
         format: getCollectionFormat(config, collection),
         schema: collectionConfig.schema,
-        slug: { field: collectionConfig.slugField, value: slug },
+        slug: { field: getSlugFields(collectionConfig), value: slug },
         state,
       });
       const files = new Map(serialized.map(x => [x.path, x.contents]));
@@ -502,7 +510,7 @@ function CollabItemPage(props: ItemPageProps & { map: Y.Map<any> }) {
     initialState,
     schema,
     state,
-    slugField: collectionConfig.slugField,
+    slugField: getSlugFields(collectionConfig),
   });
 
   const futureBasePath = getCollectionItemPath(config, collection, slug);
@@ -514,7 +522,7 @@ function CollabItemPage(props: ItemPageProps & { map: Y.Map<any> }) {
     basePath: futureBasePath,
     format: formatInfo,
     currentLocalTreeKey: localTreeKey,
-    slug: { field: collectionConfig.slugField, value: slug },
+    slug: { field: getSlugFields(collectionConfig), value: slug },
   });
 
   const update = useEventCallback(_update);
@@ -850,8 +858,8 @@ function ItemPageOuterWrapper(props: ItemPageWrapperProps) {
   );
 
   const slugInfo = useMemo(() => {
-    return { slug: props.itemSlug, field: collectionConfig.slugField };
-  }, [collectionConfig.slugField, props.itemSlug]);
+    return { slug: props.itemSlug, field: getSlugFields(collectionConfig) };
+  }, [collectionConfig, props.itemSlug]);
 
   const draftData = useData(
     useCallback(async () => {
@@ -872,7 +880,7 @@ function ItemPageOuterWrapper(props: ItemPageWrapperProps) {
             ),
             format: getCollectionFormat(props.config, props.collection),
             schema: collectionConfig.schema,
-            slug: { field: collectionConfig.slugField, slug: stored.slug },
+            slug: { field: getSlugFields(collectionConfig), slug: stored.slug },
           },
           stored.files
         );

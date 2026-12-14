@@ -10,6 +10,7 @@ import {
 import { parseProps } from '../form/parse-props';
 import { getAuth } from './auth';
 import { loadDataFile } from './required-files';
+import { getSlugSegmentForField, SlugFieldsLike } from './path-utils';
 import { useBaseCommit, useRepoInfo, useTree } from './shell/data';
 import { getDirectoriesForTreeKey, getTreeKey } from './tree-key';
 import { TreeNode, getTreeNodeAtPath, TreeEntry, blobSha } from './trees';
@@ -49,7 +50,7 @@ export function parseEntry(
     dirpath: string;
     format: FormatInfo;
     schema: Record<string, ComponentSchema>;
-    slug: { slug: string; field: string } | undefined;
+    slug: { slug: string; field: SlugFieldsLike } | undefined;
     requireFrontmatter?: boolean;
   },
   files: Map<string, Uint8Array>
@@ -120,11 +121,15 @@ export function parseEntry(
       [],
       [],
       (schema, value, path, pathWithArrayFieldSlugs) => {
-        if (path.length === 1 && path[0] === args.slug?.field) {
+        const slugSegment =
+          path.length === 1 && args.slug
+            ? getSlugSegmentForField(args.slug.field, args.slug.slug, path[0])
+            : undefined;
+        if (slugSegment !== undefined) {
           if (schema.formKind !== 'slug') {
             throw new Error(`slugField is not a slug field`);
           }
-          return schema.parse(value, { slug: args.slug.slug });
+          return schema.parse(value, { slug: slugSegment });
         }
         if (schema.formKind === 'asset') {
           const suggestedFilenamePrefix = pathWithArrayFieldSlugs.join('/');
@@ -196,7 +201,7 @@ type UseItemDataArgs = {
   schema: Record<string, ComponentSchema>;
   dirpath: string;
   format: FormatInfo;
-  slug: { slug: string; field: string } | undefined;
+  slug: { slug: string; field: SlugFieldsLike } | undefined;
 };
 
 function getAllFilesInTree(tree: Map<string, TreeNode>): TreeEntry[] {

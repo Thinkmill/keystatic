@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Collection } from '../config';
 import { ComponentSchema } from '../form/api';
+import { getLeafSlugField } from './path-utils';
 
 export function useDuplicateSlug(
   duplicateInitalState: Record<string, unknown> | undefined,
@@ -11,10 +12,10 @@ export function useDuplicateSlug(
       // we'll make a best effort to add something to the slug after duplicated so it's different
       // but if it fails a user can change it before creating
       // (e.g. potentially it's not just a text field so appending -copy might not work)
-      const { slugField } = collectionConfig;
-      const defaultSlugVal = duplicateInitalState[collectionConfig.slugField];
-      const slugFieldSchema =
-        collectionConfig.schema[collectionConfig.slugField];
+      // with multiple slug fields, only the last segment is changed
+      const slugField = getLeafSlugField(collectionConfig);
+      const defaultSlugVal = duplicateInitalState[slugField];
+      const slugFieldSchema = collectionConfig.schema[slugField];
       if (
         slugFieldSchema.kind === 'form' &&
         slugFieldSchema.formKind === 'slug'
