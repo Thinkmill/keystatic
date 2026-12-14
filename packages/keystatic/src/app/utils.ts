@@ -80,14 +80,30 @@ export function getRepoUrl(config: { owner: string; name: string }) {
 export function getSlugFromState(
   collectionConfig: {
     slugField: string;
+    slugFields?: readonly string[];
     schema: Record<string, ComponentSchema>;
   },
   state: Record<string, unknown>
 ) {
+  if (collectionConfig.slugFields && collectionConfig.slugFields.length > 0) {
+    return collectionConfig.slugFields
+      .map(fieldKey => {
+        const value = state[fieldKey];
+        const field = collectionConfig.schema[fieldKey];
+        if (!field || field.kind !== 'form') {
+          throw new Error(`${fieldKey} is not a form field`);
+        }
+        if (field.formKind === 'slug') {
+          return field.serializeWithSlug(value).slug;
+        }
+        return String(value ?? '');
+      })
+      .join('/');
+  }
   const value = state[collectionConfig.slugField];
   const field = collectionConfig.schema[collectionConfig.slugField];
   if (field.kind !== 'form' || field.formKind !== 'slug') {
-    throw new Error(`slugField is not a slug field`);
+    throw new Error(`${collectionConfig.slugField} is not a slug field`);
   }
   return field.serializeWithSlug(value).slug;
 }
