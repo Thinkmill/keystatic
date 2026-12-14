@@ -17,12 +17,14 @@ export type Format =
     };
 export type EntryLayout = 'content' | 'form';
 export type Glob = '*' | '**';
+export type CollectionPathSegment = Glob | `${Glob}/${Glob}` | `${Glob}/${Glob}/${Glob}`;
+
 export type Collection<
   Schema extends Record<string, ComponentSchema>,
   SlugField extends string,
 > = {
   label: string;
-  path?: `${string}/${Glob}` | `${string}/${Glob}/${string}`;
+  path?: `${string}/${CollectionPathSegment}` | `${string}/${CollectionPathSegment}/${string}`;
   entryLayout?: EntryLayout;
   format?: Format;
   previewUrl?: string;
@@ -30,6 +32,7 @@ export type Collection<
   template?: string;
   parseSlugForSort?: (slug: string) => string | number;
   slugField: SlugField;
+  slugFields?: readonly string[];
   schema: Schema;
 };
 
@@ -180,7 +183,14 @@ export function collection<
       : never;
   }[keyof Schema],
 >(
-  collection: Collection<Schema, SlugField & string> & {
+  collection: (
+    | Omit<Collection<Schema, SlugField & string>, 'slugFields'>
+
+    | (Omit<Collection<Schema, SlugField & string>, 'slugField' | 'slugFields'> & {
+        slugField?: SlugField & string;
+        slugFields: readonly [keyof Schema & string, ...(keyof Schema & string)[]];
+      })
+  ) & {
     columns?: {
       [K in keyof Schema]: Schema[K] extends
         | FormField<
@@ -194,7 +204,17 @@ export function collection<
     }[keyof Schema][];
   }
 ): Collection<Schema, SlugField & string> {
-  return collection;
+  const slugFields = 'slugFields' in collection ? collection.slugFields : undefined;
+  const resolvedSlugField = (
+    'slugField' in collection && collection.slugField
+      ? collection.slugField
+      : slugFields?.[slugFields.length - 1]
+  ) as SlugField & string;
+  return {
+    ...collection,
+    slugField: resolvedSlugField,
+    ...(slugFields ? { slugFields } : {}),
+  };
 }
 
 export function singleton<Schema extends Record<string, ComponentSchema>>(

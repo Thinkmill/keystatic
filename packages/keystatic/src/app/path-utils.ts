@@ -54,7 +54,8 @@ export function getSlugGlobForCollection(
   collection: string
 ): Glob {
   const collectionPath = getConfiguredCollectionPath(config, collection);
-  return collectionPath.includes('**') ? '**' : '*';
+  const starSegments = collectionPath.split('/').filter(seg => seg.includes('*'));
+  return collectionPath.includes('**') || starSegments.length > 1 ? '**' : '*';
 }
 
 export function getCollectionItemSlugSuffix(
