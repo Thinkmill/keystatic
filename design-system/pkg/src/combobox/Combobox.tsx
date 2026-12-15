@@ -333,10 +333,13 @@ export const ComboboxInput = React.forwardRef(function ComboboxInput<T>(
                     },
 
                     [`${comboboxClassList.selector('input')}[readonly] ~ &`]: {
-                      borderColor: tokenSchema.color.alias.borderIdle,
+                      backgroundColor: 'transparent',
+                      borderColor: 'transparent',
                     },
 
-                    [`${comboboxClassList.selector('input')}:focus ~ &`]: {
+                    [`${comboboxClassList.selector(
+                      'input'
+                    )}:focus:not([readonly]) ~ &`]: {
                       borderColor: tokenSchema.color.alias.borderFocused,
                     },
                   })}
