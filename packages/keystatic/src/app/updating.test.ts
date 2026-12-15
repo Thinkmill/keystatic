@@ -1,4 +1,4 @@
-import { expect, test } from '@jest/globals';
+import { expect, test } from 'vitest';
 import { formatPublishNoticeMessage } from './updating';
 
 test('formatPublishNoticeMessage interpolates branch, sha, and slug placeholders', () => {
