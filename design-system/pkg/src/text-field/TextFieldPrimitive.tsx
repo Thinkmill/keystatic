@@ -152,6 +152,10 @@ const InputStateIndicator = ({
         [s('[data-hovered]')]: {
           borderColor: tokenSchema.color.alias.borderHovered,
         },
+        [s('[readonly]')]: {
+          backgroundColor: tokenSchema.color.alias.backgroundDisabled,
+          borderColor: 'transparent',
+        },
 
         [s(':invalid', '[aria-invalid]')]: {
           borderColor: tokenSchema.color.alias.borderInvalid,

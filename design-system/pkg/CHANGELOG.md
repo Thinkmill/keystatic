@@ -1,5 +1,17 @@
 # @keystar/ui
 
+## 0.10.2
+
+### Patch Changes
+
+- [#1687](https://github.com/Thinkmill/keystatic/pull/1687) [`39fc0a1`](https://github.com/Thinkmill/keystatic/commit/39fc0a19eb6bf235f9dad7e6966773ee1667ad3a) Thanks [@emmatown](https://github.com/emmatown)! - Add subdued background to read-only text fields and textareas
+
+## 0.10.1
+
+### Patch Changes
+
+- [#1666](https://github.com/Thinkmill/keystatic/pull/1666) [`814a4c5`](https://github.com/Thinkmill/keystatic/commit/814a4c57993a5043b9ea45a6259c11f8d997d9f3) Thanks [@ganlub](https://github.com/ganlub)! - Add Catalan (`ca-ES`) translations
+
 ## 0.10.0
 
 ### Minor Changes

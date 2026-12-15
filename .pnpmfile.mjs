@@ -1,6 +1,10 @@
 const iconExportPrefix = './icon/icons/';
 
 function beforePacking(pkg) {
+  if (pkg.name.startsWith('@keystatic/templates-')) {
+    return pkg;
+  }
+
   delete pkg.devDependencies;
   delete pkg.scripts;
   delete pkg.preconstruct;
