@@ -1,4 +1,4 @@
-import { expect, test } from '@jest/globals';
+import { expect, test } from 'vitest';
 import { date } from './index';
 
 test('parses UTC midnight Date instances into YYYY-MM-DD', () => {
