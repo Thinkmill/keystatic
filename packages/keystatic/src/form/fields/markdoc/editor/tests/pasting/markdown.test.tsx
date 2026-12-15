@@ -214,9 +214,12 @@ there is a break before this
         </text>
       </paragraph>
       <paragraph>
-        <text>
-          ![An image](https://keystonejs.com/image.png)
-        </text>
+        <image
+          alt="An image"
+          filename=""
+          src="https://keystonejs.com/image.png"
+          title=""
+        />
       </paragraph>
       <divider />
       <unordered_list>
@@ -303,10 +306,12 @@ there is a break before this
         </text>
       </paragraph>
       <paragraph>
-        <text>
-          ![Image reference](http://keystonejs.com/image-reference)
-          <cursor />
-        </text>
+        <image
+          alt="Image reference"
+          filename=""
+          src="http://keystonejs.com/image-reference"
+          title=""
+        />
       </paragraph>
     </doc>
   `);
@@ -435,10 +440,12 @@ test('marks in image tags are converted', async () => {
   expect(await deserializeMarkdown(input)).toMatchInlineSnapshot(`
     <doc>
       <paragraph>
-        <text>
-          ![Image **blah**](https://keystonejs.com/image)
-          <cursor />
-        </text>
+        <image
+          alt="Image **blah**"
+          filename=""
+          src="https://keystonejs.com/image"
+          title=""
+        />
       </paragraph>
     </doc>
   `);
