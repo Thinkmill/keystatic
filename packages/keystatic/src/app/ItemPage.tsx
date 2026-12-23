@@ -78,6 +78,7 @@ import {
   getCollectionItemPath,
   getRepoUrl,
   getSlugFromState,
+  pathPrefixFromState,
   isGitHubConfig,
   useShowRestoredDraftMessage,
 } from './utils';
@@ -148,7 +149,7 @@ function ItemPageInner(
     : undefined;
   const { push, replace } = router;
 
-  const slugInfo = useSlugFieldInfo(collection, itemSlug);
+  const slugInfo = useSlugFieldInfo(collection, props.state, itemSlug);
 
   const [deleteResult, deleteItem, resetDeleteItem] = useDeleteItem({
     initialFiles: props.initialFiles,
@@ -174,6 +175,13 @@ function ItemPageInner(
 
   const onUpdate = useEventCallback(async () => {
     if (isSavingDisabled) return false;
+    if (
+      pathPrefixFromState(collectionConfig.pathFields, props.state) ===
+      undefined
+    ) {
+      toastQueue.critical('Enter a valid directory name for each path field.');
+      return false;
+    }
     if (!clientSideValidateProp(schema, props.state, slugInfo)) {
       setForceValidation(true);
       return false;
@@ -200,6 +208,7 @@ function ItemPageInner(
   const onPaste = useEventCallback(async () => {
     const entry = await getPastedEntry(formatInfo, collectionConfig.schema, {
       field: collectionConfig.slugField,
+      pathFields: collectionConfig.pathFields,
       slug: getSlugFromState(collectionConfig, props.state),
     });
     if (entry) {
@@ -850,8 +859,12 @@ function ItemPageOuterWrapper(props: ItemPageWrapperProps) {
   );
 
   const slugInfo = useMemo(() => {
-    return { slug: props.itemSlug, field: collectionConfig.slugField };
-  }, [collectionConfig.slugField, props.itemSlug]);
+    return {
+      slug: props.itemSlug,
+      field: collectionConfig.slugField,
+      pathFields: collectionConfig.pathFields,
+    };
+  }, [collectionConfig, props.itemSlug]);
 
   const draftData = useData(
     useCallback(async () => {
@@ -872,7 +885,11 @@ function ItemPageOuterWrapper(props: ItemPageWrapperProps) {
             ),
             format: getCollectionFormat(props.config, props.collection),
             schema: collectionConfig.schema,
-            slug: { field: collectionConfig.slugField, slug: stored.slug },
+            slug: {
+              field: collectionConfig.slugField,
+              pathFields: collectionConfig.pathFields,
+              slug: stored.slug,
+            },
           },
           stored.files
         );

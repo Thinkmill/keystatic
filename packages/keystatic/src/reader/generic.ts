@@ -1,7 +1,6 @@
 import { Collection, Config, Glob, Singleton } from '../config';
 import {
   ComponentSchema,
-  fields,
   ObjectField,
   SlugFormField,
   ValueForReading,
@@ -17,7 +16,11 @@ import {
   getSingletonFormat,
   getSingletonPath,
   getSlugGlobForCollection,
+  getFieldSlug,
+  matchesPathDepth,
+  getCollectionItemSlugSuffix,
 } from '../app/path-utils';
+import { object } from '../form/fields/object';
 import { parseProps } from '../form/parse-props';
 import { loadDataFile } from '../app/required-files';
 import { getValueAtPropPath } from '../form/props-value';
@@ -264,25 +267,42 @@ export function collectionReader(
   const formatInfo = getCollectionFormat(config, collection);
   const collectionPath = getCollectionPath(config, collection);
   const collectionConfig = config.collections![collection];
-  const schema = fields.object(collectionConfig.schema);
+  const schema = object(collectionConfig.schema);
   const glob = getSlugGlobForCollection(config, collection);
   const extension = getDataFileExtension(formatInfo);
 
-  const read: CollectionReader<any, any>['read'] = (slug, ...args) =>
-    readItem(
+  const { pathFields } = collectionConfig;
+  const read: CollectionReader<any, any>['read'] = (slug, ...args) => {
+    if (!matchesPathDepth(pathFields, slug)) return Promise.resolve(null);
+    return readItem(
       schema,
       formatInfo,
       getCollectionItemPath(config, collection, slug),
       args[0]?.resolveLinkedFiles,
       `"${slug}" in collection "${collection}"`,
       fsReader,
-      slug,
+      getFieldSlug(pathFields, slug),
       collectionConfig.slugField,
-      glob
+      pathFields?.length ? '*' : glob
     );
+  };
 
-  const list = () =>
-    listCollection(collectionPath, glob, formatInfo, extension, fsReader);
+  const list = async () => {
+    const slugs = await listCollection(
+      collectionPath,
+      glob,
+      formatInfo,
+      extension,
+      fsReader
+    );
+    if (!pathFields?.length) return slugs;
+    const suffix = getCollectionItemSlugSuffix(config, collection);
+    return slugs.flatMap(slug => {
+      if (!slug.endsWith(suffix)) return [];
+      const key = slug.slice(0, slug.length - suffix.length);
+      return matchesPathDepth(pathFields, key) ? [key] : [];
+    });
+  };
 
   return {
     read,
@@ -407,7 +427,7 @@ export function singletonReader(
 ): SingletonReader<any> {
   const formatInfo = getSingletonFormat(config, singleton);
   const singletonPath = getSingletonPath(config, singleton);
-  const schema = fields.object(config.singletons![singleton].schema);
+  const schema = object(config.singletons![singleton].schema);
   const read: SingletonReader<any>['read'] = (...args) =>
     readItem(
       schema,

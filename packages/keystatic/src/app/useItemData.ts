@@ -17,6 +17,7 @@ import { LOADING, useData } from './useData';
 import {
   FormatInfo,
   getEntryDataFilepath,
+  getFieldSlug,
   getPathPrefix,
   KEYSTATIC_CLOUD_API_URL,
   KEYSTATIC_CLOUD_HEADERS,
@@ -44,12 +45,18 @@ class TrackedMap<K, V> extends Map<K, V> {
   }
 }
 
+export type EntrySlug = {
+  slug: string;
+  field: string;
+  pathFields?: readonly string[];
+};
+
 export function parseEntry(
   args: {
     dirpath: string;
     format: FormatInfo;
     schema: Record<string, ComponentSchema>;
-    slug: { slug: string; field: string } | undefined;
+    slug: EntrySlug | undefined;
     requireFrontmatter?: boolean;
   },
   files: Map<string, Uint8Array>
@@ -124,7 +131,9 @@ export function parseEntry(
           if (schema.formKind !== 'slug') {
             throw new Error(`slugField is not a slug field`);
           }
-          return schema.parse(value, { slug: args.slug.slug });
+          return schema.parse(value, {
+            slug: getFieldSlug(args.slug.pathFields, args.slug.slug),
+          });
         }
         if (schema.formKind === 'asset') {
           const suggestedFilenamePrefix = pathWithArrayFieldSlugs.join('/');
@@ -196,7 +205,7 @@ type UseItemDataArgs = {
   schema: Record<string, ComponentSchema>;
   dirpath: string;
   format: FormatInfo;
-  slug: { slug: string; field: string } | undefined;
+  slug: EntrySlug | undefined;
 };
 
 function getAllFilesInTree(tree: Map<string, TreeNode>): TreeEntry[] {

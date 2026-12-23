@@ -2,7 +2,7 @@ import { base64UrlEncode } from '#base64';
 import { isDefined } from 'emery';
 
 import { Config, GitHubConfig, LocalConfig } from '../config';
-import { CloudConfig, ComponentSchema } from '..';
+import { CloudConfig } from '..';
 import {
   getCollectionFormat,
   getCollectionItemPath,
@@ -10,6 +10,7 @@ import {
   getCollectionPath,
   getDataFileExtension,
   getSlugGlobForCollection,
+  matchesPathDepth,
 } from './path-utils';
 import { collectDirectoriesUsedInSchema, getTreeKey } from './tree-key';
 import { getTreeNodeAtPath, TreeNode } from './trees';
@@ -77,21 +78,6 @@ export function getRepoUrl(config: { owner: string; name: string }) {
   return `https://github.com/${getRepoPath(config)}`;
 }
 
-export function getSlugFromState(
-  collectionConfig: {
-    slugField: string;
-    schema: Record<string, ComponentSchema>;
-  },
-  state: Record<string, unknown>
-) {
-  const value = state[collectionConfig.slugField];
-  const field = collectionConfig.schema[collectionConfig.slugField];
-  if (field.kind !== 'form' || field.formKind !== 'slug') {
-    throw new Error(`slugField is not a slug field`);
-  }
-  return field.serializeWithSlug(value).slug;
-}
-
 export function getEntriesInCollectionWithTreeKey(
   config: Config,
   collection: string,
@@ -123,6 +109,7 @@ export function getEntriesInCollectionWithTreeKey(
     handleDirectory(directory, '');
   }
   for (const [key, entry] of possibleEntries) {
+    if (!matchesPathDepth(collectionConfig.pathFields, key)) continue;
     if (formatInfo.dataLocation === 'index') {
       const actualEntry = getTreeNodeAtPath(
         rootTree,

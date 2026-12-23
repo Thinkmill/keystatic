@@ -29,6 +29,8 @@ export type Collection<
   columns?: string[];
   template?: string;
   parseSlugForSort?: (slug: string) => string | number;
+  /** String fields that fill consecutive directory wildcards before the slug, in order. */
+  pathFields?: readonly (keyof Schema & string)[];
   slugField: SlugField;
   schema: Schema;
 };
