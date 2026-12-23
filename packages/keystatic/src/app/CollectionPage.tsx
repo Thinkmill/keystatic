@@ -57,6 +57,7 @@ import {
   getEntriesInCollectionWithTreeKey,
   getEntryDataFilepath,
   getSlugGlobForCollection,
+  getFieldSlug,
   isLocalConfig,
 } from './utils';
 import { notFound } from './not-found';
@@ -385,8 +386,8 @@ function CollectionTable(
                     );
                   }
                   return schema.reader.parseWithSlug(value, {
-                    slug,
-                    glob,
+                    slug: getFieldSlug(collection.pathFields, slug),
+                    glob: collection.pathFields?.length ? '*' : glob,
                   });
                 }
               }

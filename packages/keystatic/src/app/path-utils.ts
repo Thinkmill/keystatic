@@ -16,7 +16,91 @@ function getConfiguredCollectionPath(config: Config, collection: string) {
       `Collection path must end with /* or /** or include /*/ or /**/ but ${collection} has ${path}`
     );
   }
+  const fields = collectionConfig.pathFields;
+  if (fields?.length) {
+    const pattern = '/*'.repeat(fields.length + 1);
+    const start = path.indexOf('*') - 1;
+    const suffix = path.slice(start + pattern.length);
+    if (
+      !path.startsWith(pattern, start) ||
+      (suffix && !suffix.startsWith('/')) ||
+      suffix.includes('*') ||
+      fields.some(
+        field =>
+          field === collectionConfig.slugField ||
+          !Object.hasOwn(collectionConfig.schema, field)
+      )
+    ) {
+      throw new Error(
+        `Invalid pathFields for collection ${collection} at ${path}`
+      );
+    }
+    // Discover nested entries with the existing recursive glob.
+    return path.slice(0, start) + '/**' + suffix;
+  }
   return path;
+}
+
+function isPathSegment(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.trim() === value &&
+    value !== '.' &&
+    value !== '..' &&
+    !/[\\/]/.test(value) &&
+    !value.includes('\0')
+  );
+}
+
+export function pathPrefixFromState(
+  fields: readonly string[] | undefined,
+  state: Record<string, unknown>
+) {
+  let prefix = '';
+  for (const field of fields ?? []) {
+    const value = state[field];
+    if (!isPathSegment(value)) {
+      return undefined;
+    }
+    prefix += value + '/';
+  }
+  return prefix;
+}
+
+export function getSlugFromState(
+  collectionConfig: {
+    slugField: string;
+    pathFields?: readonly string[];
+    schema: Record<string, ComponentSchema>;
+  },
+  state: Record<string, unknown>
+) {
+  const value = state[collectionConfig.slugField];
+  const field = collectionConfig.schema[collectionConfig.slugField];
+  if (field.kind !== 'form' || field.formKind !== 'slug') {
+    throw new Error(`slugField is not a slug field`);
+  }
+  const prefix = pathPrefixFromState(collectionConfig.pathFields, state);
+  return prefix === undefined
+    ? ''
+    : prefix + field.serializeWithSlug(value).slug;
+}
+
+export function matchesPathDepth(
+  fields: readonly string[] | undefined,
+  slug: string
+) {
+  if (!fields?.length) return true;
+  const parts = slug.split('/');
+  return parts.length === fields.length + 1 && parts.every(isPathSegment);
+}
+
+export function getFieldSlug(
+  fields: readonly string[] | undefined,
+  slug: string
+) {
+  return fields?.length ? slug.slice(slug.lastIndexOf('/') + 1) : slug;
 }
 
 export function getCollectionPath(config: Config, collection: string) {

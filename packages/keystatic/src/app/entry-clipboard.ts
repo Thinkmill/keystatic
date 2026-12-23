@@ -2,7 +2,7 @@ import { base64UrlDecode, base64UrlEncode } from '#base64';
 import { toastQueue } from '@keystar/ui/toast';
 import { ComponentSchema } from '../form/api';
 import { serializeEntryToFiles } from './updating';
-import { parseEntry } from './useItemData';
+import { EntrySlug, parseEntry } from './useItemData';
 import { FormatInfo, getEntryDataFilepath } from './utils';
 import * as s from 'superstruct';
 
@@ -22,7 +22,7 @@ function parseEntryFromHtml(
   html: string,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugField: string | undefined
+  slugInfo: EntrySlug | undefined
 ) {
   const parsedHtml = new DOMParser().parseFromString(html, 'text/html');
   const pre = parsedHtml.querySelector('pre');
@@ -38,8 +38,8 @@ function parseEntryFromHtml(
         dirpath: entryInfo.slug ?? 'entry',
         format,
         schema,
-        slug: slugField
-          ? { field: slugField, slug: entryInfo.slug ?? '' }
+        slug: slugInfo
+          ? { ...slugInfo, slug: entryInfo.slug ?? '' }
           : undefined,
         requireFrontmatter: true,
       },
@@ -52,7 +52,7 @@ function parseEntryFromPlaintext(
   bytes: Uint8Array,
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugInfo: { field: string; slug: string } | undefined
+  slugInfo: EntrySlug | undefined
 ) {
   try {
     const dirpath = slugInfo?.slug ?? 'entry';
@@ -66,7 +66,7 @@ function parseEntryFromPlaintext(
 export async function getPastedEntry(
   format: FormatInfo,
   schema: Record<string, ComponentSchema>,
-  slugInfo: { field: string; slug: string } | undefined
+  slugInfo: EntrySlug | undefined
 ) {
   let clipboardItems: ClipboardItem[];
   try {
@@ -88,7 +88,7 @@ export async function getPastedEntry(
     if (item.types.includes('text/html')) {
       const html = await item.getType('text/html');
       const text = await html.text();
-      const entry = parseEntryFromHtml(text, format, schema, slugInfo?.field);
+      const entry = parseEntryFromHtml(text, format, schema, slugInfo);
       if (entry) {
         return entry;
       }

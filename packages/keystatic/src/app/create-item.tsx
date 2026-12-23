@@ -41,6 +41,7 @@ import {
   getCollectionFormat,
   getCollectionItemPath,
   getSlugFromState,
+  pathPrefixFromState,
   isGitHubConfig,
   useShowRestoredDraftMessage,
 } from './utils';
@@ -95,7 +96,11 @@ function CreateItemWrapper(props: {
           ),
           format,
           schema: collectionConfig.schema,
-          slug: { field: collectionConfig.slugField, slug: stored.slug },
+          slug: {
+            field: collectionConfig.slugField,
+            pathFields: collectionConfig.pathFields,
+            slug: stored.slug,
+          },
         },
         stored.files
       );
@@ -111,10 +116,18 @@ function CreateItemWrapper(props: {
 
   const slug = useMemo(() => {
     if (duplicateSlug) {
-      return { field: collectionConfig.slugField, slug: duplicateSlug };
+      return {
+        field: collectionConfig.slugField,
+        pathFields: collectionConfig.pathFields,
+        slug: duplicateSlug,
+      };
     }
     if (collectionConfig.template) {
-      return { field: collectionConfig.slugField, slug: '' };
+      return {
+        field: collectionConfig.slugField,
+        pathFields: collectionConfig.pathFields,
+        slug: '',
+      };
     }
   }, [duplicateSlug, collectionConfig]);
 
@@ -446,10 +459,17 @@ function CreateItemInner(props: {
     createResult.kind === 'updated' || createResult.kind === 'loading'
       ? props.slug
       : undefined;
-  const slugInfo = useSlugFieldInfo(props.collection, currentSlug);
+  const slugInfo = useSlugFieldInfo(props.collection, props.state, currentSlug);
 
   const onCreate = async () => {
     if (createResult.kind === 'loading') return;
+    if (
+      pathPrefixFromState(collectionConfig.pathFields, props.state) ===
+      undefined
+    ) {
+      toastQueue.critical('Enter a valid directory name for each path field.');
+      return;
+    }
     if (!clientSideValidateProp(schema, props.state, slugInfo)) {
       setForceValidation(true);
       return;
@@ -471,6 +491,7 @@ function CreateItemInner(props: {
   const onPaste = async () => {
     const entry = await getPastedEntry(formatInfo, collectionConfig.schema, {
       field: collectionConfig.slugField,
+      pathFields: collectionConfig.pathFields,
       slug: getSlugFromState(collectionConfig, props.state),
     });
     if (entry) {
