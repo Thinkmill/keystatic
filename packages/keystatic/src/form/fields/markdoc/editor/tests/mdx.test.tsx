@@ -431,6 +431,16 @@ test('boolean shorthand', () => {
   `);
 });
 
+test('linked image', () => {
+  const mdx = `[![something](something%20something.png)](https://example.com)`;
+  expect(toMDX(fromMDX(mdx)).trim()).toBe(mdx);
+});
+
+test('linked image when the image file is missing', () => {
+  const mdx = `[![something](missing.png)](https://example.com)`;
+  expect(toMDX(fromMDX(mdx))).toContain('](https://example.com)');
+});
+
 test('image with space in src', () => {
   const mdx = `![something](something%20something.png)`;
   const editor = fromMDX(mdx);
