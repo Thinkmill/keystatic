@@ -395,17 +395,22 @@ function markdocNodeToProseMirrorNode(
     )?.get(filename);
 
     if (content && schema.nodes.image) {
-      return schema.nodes.image.createChecked({
-        src: content,
-        alt: node.attributes.alt,
-        title: node.attributes.title,
-        filename,
-      });
+      return schema.nodes.image.createChecked(
+        {
+          src: content,
+          alt: node.attributes.alt,
+          title: node.attributes.title,
+          filename,
+        },
+        null,
+        getState().marks
+      );
     }
     return schema.schema.text(
       `![${node.attributes.alt || ''}](${node.attributes.src || ''}${
         node.attributes.title?.length ? ` "${node.attributes.title}"` : ''
-      })`
+      })`,
+      getState().marks
     );
   }
 
