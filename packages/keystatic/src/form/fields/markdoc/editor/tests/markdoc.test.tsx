@@ -348,6 +348,16 @@ test('link in paragraph', () => {
   `);
 });
 
+test('linked image', () => {
+  const markdoc = `[![something](something%20something.png)](https://example.com)`;
+  expect(toMarkdoc(fromMarkdoc(markdoc)).trim()).toBe(markdoc);
+});
+
+test('linked image when the image file is missing', () => {
+  const markdoc = `[![something](missing.png)](https://example.com)`;
+  expect(toMarkdoc(fromMarkdoc(markdoc))).toContain('](https://example.com)');
+});
+
 test('image with space in src', () => {
   const markdoc = `![something](something%20something.png)`;
   const editor = fromMarkdoc(markdoc);
