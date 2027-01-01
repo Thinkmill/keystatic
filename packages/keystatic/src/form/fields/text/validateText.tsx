@@ -18,7 +18,7 @@ export function validateText(
   if (val.length > max) {
     return `${fieldLabel} must be no longer than ${max} characters`;
   }
-  if (pattern && !pattern.regex.test(val)) {
+  if (pattern && val.length > 0 && !pattern.regex.test(val)) {
     return (
       pattern.message || `${fieldLabel} must match the pattern ${pattern.regex}`
     );
